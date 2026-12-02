@@ -76,7 +76,7 @@ public class DetectionService : IDetectionService
         // 3) PPE / Smoke -> Alert (smoke is an early fire warning: always High, a person decides whether to escalate)
         if (dto.Type is DetectionType.PPE or DetectionType.Smoke)
         {
-            if (await IsAlertCoolingDownAsync(camera.Id, dto.Type, config.CooldownMinutes, now))
+            if (await IsAlertCoolingDownAsync(camera.Id, dto.Type, dto.TrackId, config.CooldownMinutes, now))
                 return (await IgnoreAsync(DetectionOutcome.IgnoredDuplicate), null, null);
 
             var alert = new Alert
@@ -92,6 +92,7 @@ public class DetectionService : IDetectionService
                     : dto.Reason.Trim(),
                 Confidence = dto.Confidence,
                 EvidenceUrl = dto.EvidenceUrl,
+                TrackId = dto.TrackId,
                 CreatedAt = now
             };
 
@@ -149,14 +150,22 @@ public class DetectionService : IDetectionService
         return new DetectionResultDto { Outcome = outcome };
     }
 
-    private Task<bool> IsAlertCoolingDownAsync(int cameraId, DetectionType type, int cooldownMinutes, DateTime now)
+    // With a track id the cooldown is per worker (the AI already de-duplicates the same person);
+    // without one it is per camera, as before.
+    private Task<bool> IsAlertCoolingDownAsync(int cameraId, DetectionType type, int? trackId, int cooldownMinutes, DateTime now)
     {
         if (cooldownMinutes <= 0) return Task.FromResult(false);
 
         var cutoff = now.AddMinutes(-cooldownMinutes);
-        return _db.Alerts.AnyAsync(a => a.CameraId == cameraId
-                                        && a.Type == type
-                                        && a.CreatedAt >= cutoff);
+        var recent = _db.Alerts.Where(a => a.CameraId == cameraId && a.Type == type && a.CreatedAt >= cutoff);
+
+        if (trackId.HasValue)
+        {
+            var id = trackId.Value;
+            recent = recent.Where(a => a.TrackId == id);
+        }
+
+        return recent.AnyAsync();
     }
 
     // No new incident while one of the same type is still open on that camera, or inside the cooldown.

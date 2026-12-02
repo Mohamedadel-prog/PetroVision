@@ -12,6 +12,7 @@ public class AlertDto
     public string Reason { get; set; } = string.Empty;
     public double Confidence { get; set; }
     public string? EvidenceUrl { get; set; }
+    public int? TrackId { get; set; }
     public int CameraId { get; set; }
     public string CameraName { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;

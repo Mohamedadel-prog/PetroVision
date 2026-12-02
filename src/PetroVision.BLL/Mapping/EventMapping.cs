@@ -21,6 +21,7 @@ public static class EventMapping
         Reason = a.Reason,
         Confidence = a.Confidence,
         EvidenceUrl = a.EvidenceUrl,
+        TrackId = a.TrackId,
         CameraId = a.CameraId,
         CameraName = a.Camera.Name,
         Location = a.Camera.Location,

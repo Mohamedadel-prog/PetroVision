@@ -20,6 +20,11 @@ public class DetectionDto
 
     [StringLength(250)]
     public string? Reason { get; set; }
+
+    // Optional: the AI tracker's id for the worker (PPE). With it, the cooldown is per worker,
+    // so two different workers on the same camera both raise an alert.
+    [Range(0, int.MaxValue)]
+    public int? TrackId { get; set; }
 }
 
 public class HeartbeatDto
