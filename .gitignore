@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Detection snapshots saved by the API
+src/PetroVision.API/evidence/

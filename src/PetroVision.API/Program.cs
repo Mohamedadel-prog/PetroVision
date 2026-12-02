@@ -1,6 +1,7 @@
 using PetroVision.API.Filters;
 using PetroVision.API.Hubs;
 using PetroVision.API.Extensions;
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -11,6 +12,11 @@ using PetroVision.API.Services;
 using PetroVision.BLL;
 using PetroVision.BLL.Interfaces;
 using PetroVision.BLL.Settings;
+
+// Numbers in form fields (e.g. confidence=0.82 from the AI service) are parsed with the current
+// culture; pin it so a machine with another number format does not reject or misread them.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,6 +50,12 @@ builder.Services.AddBusinessLayer(builder.Configuration);
 builder.Services.AddCurrentUser();
 builder.Services.AddScoped<ApiKeyAuthFilter>();
 builder.Services.AddSingleton<IEmailSender, LoggingEmailSender>();
+
+// ---------- Detection evidence (snapshots) ----------
+builder.Services.Configure<EvidenceOptions>(builder.Configuration.GetSection(EvidenceOptions.SectionName));
+builder.Services.AddSingleton<LocalEvidenceStorage>();
+builder.Services.AddSingleton<IEvidenceStorage>(sp => sp.GetRequiredService<LocalEvidenceStorage>());
+builder.Services.AddHostedService<EvidenceCleanupService>();
 
 // ---------- Real-time (SignalR) ----------
 // The hub protocol has its own JSON options: without the converter, enums would arrive as numbers
@@ -81,12 +93,13 @@ builder.Services
         // token's security stamp must match (it changes on permission/status/password changes).
         options.Events = new JwtBearerEvents
         {
-            // Browsers cannot send an Authorization header on WebSockets / Server-Sent Events,
-            // so the SignalR client passes the token as ?access_token=... (only accepted for /hubs).
+            // Browsers cannot send an Authorization header on WebSockets / Server-Sent Events or from
+            // <img src>, so these clients pass the token as ?access_token=... It is accepted only for
+            // the hub and the evidence images, never for the rest of the API.
             OnMessageReceived = ctx =>
             {
                 var accessToken = ctx.Request.Query["access_token"];
-                if (!string.IsNullOrEmpty(accessToken) && ctx.Request.Path.StartsWithSegments("/hubs"))
+                if (!string.IsNullOrEmpty(accessToken) && QueryTokenPaths.Allows(ctx.Request.Path))
                     ctx.Token = accessToken;
 
                 return Task.CompletedTask;
