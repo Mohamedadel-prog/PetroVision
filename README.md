@@ -29,6 +29,12 @@ copy .env.example .env        # fill in the passwords, API key and camera RTSP U
 docker compose up --build
 ```
 
+**USB webcam (Linux only):** set `RTSP_CAMERA_URL=/dev/video0` in `.env` and add the override file:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.usbcam.yml up --build
+```
+
 Then open `frontend/live-view.html`. See [PetroVision_Backend_Progress.md](PetroVision_Backend_Progress.md#ai-engine-integration) for the AI integration.
 
 ## Endpoints
