@@ -85,6 +85,9 @@ namespace PetroVision.DAL.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TrackId")
+                        .HasColumnType("int");
+
                     b.Property<int>("Type")
                         .HasColumnType("int");
 
@@ -241,8 +244,15 @@ namespace PetroVision.DAL.Migrations
                     b.Property<bool>("IsMuted")
                         .HasColumnType("bit");
 
+                    b.Property<double?>("LastFps")
+                        .HasColumnType("float");
+
                     b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("LiveStreamUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("Location")
                         .IsRequired()

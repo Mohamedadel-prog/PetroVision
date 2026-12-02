@@ -116,7 +116,7 @@ public class AlertService : IAlertService
             Type = alert.Type switch
             {
                 DetectionType.Fall => IncidentType.Fall,
-                DetectionType.Fire => IncidentType.Fire,
+                DetectionType.Fire or DetectionType.Smoke => IncidentType.Fire,   // confirmed smoke = fire incident
                 _ => IncidentType.Other
             },
             Status = IncidentStatus.Active,

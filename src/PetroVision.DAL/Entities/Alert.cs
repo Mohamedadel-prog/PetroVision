@@ -11,6 +11,9 @@ public class Alert
     public string Reason { get; set; } = string.Empty;
     public double Confidence { get; set; }
     public string? EvidenceUrl { get; set; }
+
+    // The AI tracker's id for the worker (PPE). Lets the cooldown work per person, not per camera.
+    public int? TrackId { get; set; }
     public int CameraId { get; set; }
     public int? HandledById { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

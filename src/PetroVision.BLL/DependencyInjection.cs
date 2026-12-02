@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<IAgentService, AgentService>();
         services.AddScoped<IAnalyticsService, AnalyticsService>();
         services.AddScoped<INotesService, NotesService>();
+        services.AddScoped<IEvidenceService, EvidenceService>();
 
         return services;
     }

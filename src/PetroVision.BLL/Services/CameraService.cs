@@ -74,6 +74,7 @@ public class CameraService : ICameraService
             Name = name,
             Location = dto.Location.Trim(),
             StreamUrl = dto.StreamUrl.Trim(),
+            LiveStreamUrl = NormalizeLiveStreamUrl(dto.LiveStreamUrl),
             DepartmentId = departmentId,
             Health = CameraHealth.Offline,
             ModelConfigs = dto.Models
@@ -102,6 +103,7 @@ public class CameraService : ICameraService
         var name = dto.Name.Trim();
         var location = dto.Location.Trim();
         var streamUrl = dto.StreamUrl.Trim();
+        var liveStreamUrl = NormalizeLiveStreamUrl(dto.LiveStreamUrl);
 
         if (await _db.Cameras.AnyAsync(c => c.Id != id && c.DepartmentId == camera.DepartmentId
                                             && !c.IsDeleted && c.Name == name))
@@ -111,12 +113,14 @@ public class CameraService : ICameraService
         if (camera.Name != name) changes.Add($"Name: {camera.Name} → {name}");
         if (camera.Location != location) changes.Add($"Location: {camera.Location} → {location}");
         if (camera.StreamUrl != streamUrl) changes.Add("Stream source changed");
+        if (camera.LiveStreamUrl != liveStreamUrl) changes.Add(liveStreamUrl is null ? "Live view removed" : "Live view source changed");
 
         if (changes.Count == 0) return camera.ToDto();
 
         camera.Name = name;
         camera.Location = location;
         camera.StreamUrl = streamUrl;
+        camera.LiveStreamUrl = liveStreamUrl;
 
         _audit.Add(AuditAction.CameraUpdated, nameof(Camera), camera.Id, camera.Name, string.Join("; ", changes));
         await _db.SaveChangesAsync();
@@ -191,6 +195,18 @@ public class CameraService : ICameraService
 
         await _events.TryNotifyAsync(_logger, "CamerasChanged",
             n => n.CamerasChangedAsync(camera.DepartmentId, CameraChangeActions.Deleted, camera.Id, null));
+    }
+
+    // Only absolute http(s) URLs: the API itself opens this address (live view proxy).
+    private static string? NormalizeLiveStreamUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+
+        var trimmed = url.Trim();
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            throw new BadRequestException("Live stream URL must be an absolute http or https URL.");
+
+        return trimmed;
     }
 
     // Maps the saved camera once, pushes CamerasChanged with that DTO and returns it.

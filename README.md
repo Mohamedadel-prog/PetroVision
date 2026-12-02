@@ -20,6 +20,17 @@ Swagger: `/swagger` (Development). Seeded accounts: manager `1001` / `Manager@12
 agent `4710` / `Agent@123`, owner `1002` / `Owner@123` (login accepts employee ID or email).
 `src/PetroVision.API/PetroVision.API.http` has a sample request for every area.
 
+## Run with Docker (API + SQL Server + AI engine)
+
+With the AI repo cloned next to this one (`..\PetroVision-AI-engine`):
+
+```bash
+copy .env.example .env        # fill in the passwords, API key and camera RTSP URL
+docker compose up --build
+```
+
+Then open `frontend/live-view.html`. See [PetroVision_Backend_Progress.md](PetroVision_Backend_Progress.md#ai-engine-integration) for the AI integration.
+
 ## Endpoints
 
 | Area | Endpoints | Who |
@@ -27,7 +38,7 @@ agent `4710` / `Agent@123`, owner `1002` / `Owner@123` (login accepts employee I
 | Auth | `POST login`, `POST signup`, `GET/PUT me`, `POST change-password`, `POST forgot-password`, `POST reset-password` | public / signed in |
 | Departments | `GET /api/Departments` | public |
 | Dashboard | `GET /api/Dashboard`, `GET /api/Dashboard/owner` | Staff / Owner |
-| Cameras | `GET`, `GET {id}`, `POST`, `PUT {id}`, `PUT {id}/models`, `PATCH {id}/mute`, `DELETE {id}` (soft), `POST test-connection` | Staff, ManageCameras, EditModelSettings |
+| Cameras | `GET`, `GET {id}`, `GET {id}/live` (AI live view), `POST`, `PUT {id}`, `PUT {id}/models`, `PATCH {id}/mute`, `DELETE {id}` (soft), `POST test-connection` | Staff, ManageCameras, EditModelSettings |
 | Camera requests | `POST`, `GET mine`, `GET {id}`, `GET ?status=`, `POST {id}/approve`, `POST {id}/reject` | Staff / Manager |
 | Alerts | `GET`, `GET {id}`, `POST {id}/acknowledge`, `POST {id}/dismiss`, `POST {id}/escalate` | Staff |
 | Incidents | `GET`, `GET {id}`, `GET assignees`, `POST`, `POST {id}/acknowledge`, `POST {id}/close`, `POST {id}/reassign` | Staff (Owner read-only) |
@@ -37,7 +48,8 @@ agent `4710` / `Agent@123`, owner `1002` / `Owner@123` (login accepts employee I
 | Analytics | `GET ?days=7&departmentId=` | Manager / Owner |
 | Announcements | `GET`, `POST`, `POST {id}/seen`, `PATCH {id}/pin`, `DELETE {id}` | Staff / PostAnnouncements |
 | Handovers | `GET`, `POST`, `POST {id}/read` | Staff |
-| Detections | `POST`, `POST heartbeat` | AI service (`X-Api-Key`) |
+| Detections | `POST` (JSON or multipart with `snapshot`), `POST heartbeat`, `GET config/{cameraId}` | AI engine (`X-Api-Key`) |
+| Evidence | `GET /api/Evidence/{day}/{file}` (snapshot images) | Staff of the department / Owner for incidents |
 | Real-time | SignalR hub `/hubs/events` (see [PetroVision_Backend_Progress.md](PetroVision_Backend_Progress.md)) | signed in |
 
 Notes:

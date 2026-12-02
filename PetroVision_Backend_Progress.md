@@ -120,3 +120,73 @@ event (`Realtime IncidentCreated sent to dept-1, owners`). Turn that on with
 - The token is in the query string of the hub URL (standard for SignalR in browsers), so don't log full
   request URLs in production.
 - One API instance. Running several instances needs a SignalR backplane (Redis or Azure SignalR).
+
+## AI engine integration
+
+Status: done. AI repo: [PetroVision-360/PetroVision-AI-engine](https://github.com/PetroVision-360/PetroVision-AI-engine)
+(`petrovision-ppe-engine` + the `petrovision-fire-smoke-detection` model).
+
+### How the pieces talk
+
+```
+Camera --RTSP--> AI engine (FastAPI, one container per camera)
+                   |  POST /api/Detections (multipart: fields + snapshot)   on a CONFIRMED violation / fire / smoke
+                   |  POST /api/Detections/heartbeat  every 10 s             online + fps
+                   |  GET  /api/Detections/config/{id} every 30 s            enabled models, thresholds
+                   |  MJPEG /api/v1/stream/video                            annotated live frames
+                   v
+                 API (ASP.NET Core) --SignalR--> dashboards        (alerts / incidents / camera status)
+                 API GET /api/Cameras/{id}/live  <- relays the MJPEG to signed-in users of that department
+                 API GET /api/Evidence/{day}/{file} <- snapshot images (permission checked)
+```
+
+| What the AI detects | Confirmation in the AI engine | What the backend creates |
+|---|---|---|
+| Worker without helmet / vest (RT-DETR + CLIP + ByteTrack) | missing in ≥ 90% of frames for 3 s, 60 s per worker | `PPE` alert (Low/Medium by confidence), `trackId`, snapshot |
+| Fire (YOLO26s) | present in ≥ 70% of samples for 2 s | `Fire` **incident** (Owner notified too) |
+| Smoke (YOLO26s) | present in ≥ 70% of samples for 5 s | `Smoke` **High** alert (often steam/dust: a person checks, then escalates → Fire incident) |
+
+Backend rules on top: the model must be enabled for the camera, `confidence >= threshold`, and a cooldown
+(per worker when `trackId` is sent, per camera otherwise). Fire/Fall incidents are not duplicated while one is open.
+Snapshots of ignored detections are deleted immediately; kept ones are deleted after `Evidence:RetentionDays` (30).
+
+### Setup (without Docker)
+
+1. API: `dotnet user-secrets set "Detection:ApiKey" "<16+ chars>" --project src/PetroVision.API`, then run it.
+2. AI engine (`petrovision-ppe-engine`): copy `.env.example` to `.env`, set `RTSP_CAMERA_URL`,
+   `BACKEND_URL=http://localhost:5187`, `BACKEND_API_KEY` (same key), `CAMERA_ID` (the camera's Id), and
+   `FIRE_SMOKE_WEIGHTS=../petrovision-fire-smoke-detection/fire-smoke-model-results/weights/best.pt`.
+   Run `uvicorn app.main:app --host 0.0.0.0 --port 8000`. `GET http://localhost:8000/api/v1/health` shows
+   `backend.reachable`, `sent`, `last_error` and the fire/smoke detector.
+3. In Swagger (as the Manager), connect the live view and enable smoke on the camera (samples in
+   `PetroVision.API.http`):
+   - `PUT /api/Cameras/2` with `"liveStreamUrl": "http://localhost:8000/api/v1/stream/video"`
+   - `PUT /api/Cameras/2/models` with `Smoke` enabled. New databases already have Smoke on the Fire cameras.
+4. Open `frontend/live-view.html`, sign in as `manager@petrovision.com`: the live annotated video, and alerts
+   with their snapshots as soon as they are confirmed.
+
+With Docker: `copy .env.example .env`, fill it in, `docker compose up --build`
+(the AI repo must be at `..\PetroVision-AI-engine`). Inside Docker the live stream URL is
+`http://ai-engine:8000/api/v1/stream/video`.
+
+### Tested
+
+- Python client → real `DetectionsController`: multipart fields, snapshot stored byte-identical, heartbeat with fps,
+  config with string enums.
+- Real YOLO26 model → `FireSmokeWorker` → backend client → API → evidence saved: one event per occurrence.
+- Live relay: streaming without buffering, upstream closed when the viewer leaves, 401/403/404/502 cases.
+- `frontend/live-view.html` in headless Chrome: login, live MJPEG, evidence thumbnails, pushed alerts,
+  camera status, acknowledge.
+- AI repo: `python -m unittest discover -s tests -v` (20 tests, no weights needed).
+
+Not tested end to end here: the real PPE weights (`best.pt` is not in git) and SQL Server.
+The first full run is on a machine with the weights.
+
+### Known limits
+
+- One AI engine per camera (the tracker and confirmation state are per stream). Add a container per camera
+  in `docker-compose.yml` with its own `RTSP_CAMERA_URL` / `CAMERA_ID`.
+- The live view is MJPEG at 640×360 relayed by the API: fine for a few viewers and cameras. For many cameras,
+  move to WebRTC (MediaMTX) and draw the boxes in the browser.
+- Evidence is on the API's local disk (a Docker volume). Swap `IEvidenceStorage` for a cloud bucket
+  (e.g. Huawei OBS) for multi-server deployments.

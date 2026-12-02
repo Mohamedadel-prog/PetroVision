@@ -45,12 +45,12 @@ public static class DbSeeder
         var cam2 = NewCamera("Cam 2", "Zone A", unit1, CameraHealth.Online, now, DetectionType.PPE, DetectionType.Fall);
         var cam3 = NewCamera("Cam 3", "Zone B", unit1, CameraHealth.Online, now.AddMinutes(-1), DetectionType.PPE, DetectionType.Fall);
         var cam4 = NewCamera("Cam 4", "Yard", unit1, CameraHealth.Offline, now.AddMinutes(-50), DetectionType.PPE);
-        var cam5 = NewCamera("Cam 5", "Zone C", unit1, CameraHealth.Online, now, DetectionType.Fire);
+        var cam5 = NewCamera("Cam 5", "Zone C", unit1, CameraHealth.Online, now, DetectionType.Fire, DetectionType.Smoke);
 
         var u2cam1 = NewCamera("U2-Cam 1", "Gate", unit2, CameraHealth.Online, now, DetectionType.PPE);
         var u2cam2 = NewCamera("U2-Cam 2", "Yard", unit2, CameraHealth.Offline, now.AddHours(-3), DetectionType.PPE);
-        var u3cam1 = NewCamera("U3-Cam 1", "Gate", unit3, CameraHealth.Online, now, DetectionType.PPE, DetectionType.Fire);
-        var u4cam1 = NewCamera("U4-Cam 1", "Tank Area", unit4, CameraHealth.Online, now, DetectionType.Fire);
+        var u3cam1 = NewCamera("U3-Cam 1", "Gate", unit3, CameraHealth.Online, now, DetectionType.PPE, DetectionType.Fire, DetectionType.Smoke);
+        var u4cam1 = NewCamera("U4-Cam 1", "Tank Area", unit4, CameraHealth.Online, now, DetectionType.Fire, DetectionType.Smoke);
 
         db.Cameras.AddRange(cam1, cam2, cam3, cam4, cam5, u2cam1, u2cam2, u3cam1, u4cam1);
 

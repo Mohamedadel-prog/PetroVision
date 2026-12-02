@@ -11,6 +11,14 @@ public class Camera
     public CameraHealth Health { get; set; } = CameraHealth.Offline;
     public bool IsMuted { get; set; }
 
+    // URL of the AI engine's annotated live stream for this camera (MJPEG, e.g.
+    // http://ai-ppe:8000/api/v1/stream/video). Internal address: browsers reach it only through
+    // GET /api/Cameras/{id}/live, which checks the user's department.
+    public string? LiveStreamUrl { get; set; }
+
+    // Processing speed reported by the AI engine in its heartbeat.
+    public double? LastFps { get; set; }
+
     // Soft delete: a removed camera keeps its alerts/incidents history.
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAt { get; set; }

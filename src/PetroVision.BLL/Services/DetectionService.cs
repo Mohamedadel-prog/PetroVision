@@ -73,22 +73,26 @@ public class DetectionService : IDetectionService
         if (dto.Confidence < config.ConfidenceThreshold)
             return (await IgnoreAsync(DetectionOutcome.IgnoredLowConfidence), null, null);
 
-        // 3) PPE -> Alert
-        if (dto.Type == DetectionType.PPE)
+        // 3) PPE / Smoke -> Alert (smoke is an early fire warning: always High, a person decides whether to escalate)
+        if (dto.Type is DetectionType.PPE or DetectionType.Smoke)
         {
-            if (await IsAlertCoolingDownAsync(camera.Id, config.CooldownMinutes, now))
+            if (await IsAlertCoolingDownAsync(camera.Id, dto.Type, dto.TrackId, config.CooldownMinutes, now))
                 return (await IgnoreAsync(DetectionOutcome.IgnoredDuplicate), null, null);
 
             var alert = new Alert
             {
                 CameraId = camera.Id,
                 Camera = camera,
-                Type = DetectionType.PPE,
-                Level = dto.Confidence >= MediumLevelConfidence ? AlertLevel.Medium : AlertLevel.Low,
+                Type = dto.Type,
+                Level = dto.Type == DetectionType.Smoke ? AlertLevel.High
+                    : dto.Confidence >= MediumLevelConfidence ? AlertLevel.Medium : AlertLevel.Low,
                 Status = AlertStatus.New,
-                Reason = string.IsNullOrWhiteSpace(dto.Reason) ? "Missing PPE" : dto.Reason.Trim(),
+                Reason = string.IsNullOrWhiteSpace(dto.Reason)
+                    ? (dto.Type == DetectionType.Smoke ? "Smoke detected" : "Missing PPE")
+                    : dto.Reason.Trim(),
                 Confidence = dto.Confidence,
                 EvidenceUrl = dto.EvidenceUrl,
+                TrackId = dto.TrackId,
                 CreatedAt = now
             };
 
@@ -127,6 +131,7 @@ public class DetectionService : IDetectionService
 
         var previousHealth = camera.Health;
         camera.Health = dto.IsOnline ? CameraHealth.Online : CameraHealth.Offline;
+        camera.LastFps = dto.IsOnline ? dto.Fps : null;
         if (dto.IsOnline) camera.LastSeenAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
@@ -134,6 +139,34 @@ public class DetectionService : IDetectionService
         // Only real transitions (e.g. Offline -> Online), not every heartbeat.
         if (previousHealth != camera.Health)
             await NotifyCameraStatusAsync(camera);
+    }
+
+    // Lets the AI engine skip models that are disabled for its camera (saves GPU/CPU) and use the
+    // thresholds the manager set in the dashboard. The backend still applies them on every detection.
+    public async Task<AiCameraConfigDto> GetCameraConfigAsync(int cameraId)
+    {
+        var camera = await _db.Cameras.AsNoTracking()
+            .Include(c => c.ModelConfigs)
+            .FirstOrDefaultAsync(c => c.Id == cameraId && !c.IsDeleted)
+            ?? throw new NotFoundException("Camera not found.");
+
+        return new AiCameraConfigDto
+        {
+            CameraId = camera.Id,
+            Name = camera.Name,
+            StreamUrl = camera.StreamUrl,
+            IsMuted = camera.IsMuted,
+            Models = camera.ModelConfigs
+                .OrderBy(m => m.Type)
+                .Select(m => new AiModelConfigDto
+                {
+                    Type = m.Type,
+                    IsEnabled = m.IsEnabled,
+                    ConfidenceThreshold = m.ConfidenceThreshold,
+                    CooldownMinutes = m.CooldownMinutes
+                })
+                .ToList()
+        };
     }
 
     private Task NotifyCameraStatusAsync(Camera camera)
@@ -146,14 +179,22 @@ public class DetectionService : IDetectionService
         return new DetectionResultDto { Outcome = outcome };
     }
 
-    private Task<bool> IsAlertCoolingDownAsync(int cameraId, int cooldownMinutes, DateTime now)
+    // With a track id the cooldown is per worker (the AI already de-duplicates the same person);
+    // without one it is per camera, as before.
+    private Task<bool> IsAlertCoolingDownAsync(int cameraId, DetectionType type, int? trackId, int cooldownMinutes, DateTime now)
     {
         if (cooldownMinutes <= 0) return Task.FromResult(false);
 
         var cutoff = now.AddMinutes(-cooldownMinutes);
-        return _db.Alerts.AnyAsync(a => a.CameraId == cameraId
-                                        && a.Type == DetectionType.PPE
-                                        && a.CreatedAt >= cutoff);
+        var recent = _db.Alerts.Where(a => a.CameraId == cameraId && a.Type == type && a.CreatedAt >= cutoff);
+
+        if (trackId.HasValue)
+        {
+            var id = trackId.Value;
+            recent = recent.Where(a => a.TrackId == id);
+        }
+
+        return recent.AnyAsync();
     }
 
     // No new incident while one of the same type is still open on that camera, or inside the cooldown.

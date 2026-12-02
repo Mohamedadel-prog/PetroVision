@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PetroVision.API.Extensions;
+using PetroVision.API.Services;
 using PetroVision.BLL.DTOs;
 using PetroVision.BLL.Interfaces;
 
@@ -12,11 +13,15 @@ public class CamerasController : ControllerBase
 {
     private readonly ICameraService _cameras;
     private readonly IStreamProbe _probe;
+    private readonly IHttpClientFactory _http;
+    private readonly ILogger<CamerasController> _logger;
 
-    public CamerasController(ICameraService cameras, IStreamProbe probe)
+    public CamerasController(ICameraService cameras, IStreamProbe probe, IHttpClientFactory http, ILogger<CamerasController> logger)
     {
         _cameras = cameras;
         _probe = probe;
+        _http = http;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -26,6 +31,63 @@ public class CamerasController : ControllerBase
     [HttpGet("{id:int}")]
     [Authorize(Policy = Policies.Staff)]
     public async Task<ActionResult<CameraDto>> GetById(int id) => Ok(await _cameras.GetByIdAsync(id));
+
+    // Live view: relays the AI engine's annotated MJPEG stream (boxes + PASS/VIOLATION already drawn).
+    // The AI engine stays on the internal network; access is checked here (Manager/Agent, own department).
+    // Use it directly as <img src=".../api/Cameras/2/live?access_token=...">.
+    [HttpGet("{id:int}/live")]
+    [Authorize(Policy = Policies.Staff)]
+    public async Task Live(int id, CancellationToken ct)
+    {
+        var camera = await _cameras.GetByIdAsync(id);   // 404 / 403 for other departments
+        if (string.IsNullOrEmpty(camera.LiveStreamUrl))
+        {
+            await WriteProblemAsync(StatusCodes.Status404NotFound, "No live view", "This camera has no AI live stream configured.");
+            return;
+        }
+
+        HttpResponseMessage upstream;
+        try
+        {
+            upstream = await _http.CreateClient(LiveStream.HttpClientName)
+                .GetAsync(camera.LiveStreamUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Live stream of camera {CameraId} is unreachable", id);
+            await WriteProblemAsync(StatusCodes.Status502BadGateway, "AI engine unreachable", "The live stream could not be opened.");
+            return;
+        }
+
+        using (upstream)
+        {
+            if (!upstream.IsSuccessStatusCode)
+            {
+                await WriteProblemAsync(StatusCodes.Status502BadGateway, "AI engine error", $"The AI engine answered {(int)upstream.StatusCode}.");
+                return;
+            }
+
+            Response.ContentType = upstream.Content.Headers.ContentType?.ToString() ?? "multipart/x-mixed-replace; boundary=frame";
+            Response.Headers.CacheControl = "no-store";
+            HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()?.DisableBuffering();
+
+            try
+            {
+                await using var body = await upstream.Content.ReadAsStreamAsync(ct);
+                await body.CopyToAsync(Response.Body, ct);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException)
+            {
+                // viewer closed the page, or the AI engine restarted: just end the stream
+            }
+        }
+    }
+
+    private Task WriteProblemAsync(int status, string title, string detail)
+    {
+        Response.StatusCode = status;
+        return Response.WriteAsJsonAsync(new { status, title, detail });
+    }
 
     [HttpPost]
     [Authorize(Policy = Policies.ManageCameras)]
