@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/*.user
+**/evidence/
+**/node_modules/
+.git/
+.env
+*.patch
+frontend/

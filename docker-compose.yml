@@ -1,0 +1,78 @@
+# PetroVision 360 - full stack: SQL Server + API + AI engine (PPE + fire/smoke).
+#
+# Folder layout expected (the AI repo next to this one):
+#   D:\Projects\PetroVision              <- this repo (run the commands here)
+#   D:\Projects\PetroVision-AI-engine    <- https://github.com/PetroVision-360/PetroVision-AI-engine
+#
+#   copy .env.example .env      (then fill it in)
+#   docker compose up --build
+#
+# API + Swagger: http://localhost:5187/swagger    AI engine: http://localhost:8000/docs
+# Open frontend/live-view.html in a browser and sign in.
+name: petrovision
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?set SQL_SA_PASSWORD in .env}
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: src/PetroVision.API/Dockerfile
+    environment:
+      # Development = Swagger + automatic migrations + demo seed data (graduation demo)
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=PetroVision;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True;"
+      Detection__ApiKey: ${DETECTION_API_KEY:?set DETECTION_API_KEY in .env (16+ characters)}
+    ports:
+      - "5187:8080"
+    volumes:
+      - evidence:/data/evidence
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ai-engine:
+    build: ../PetroVision-AI-engine/petrovision-ppe-engine
+    # GPU: install the NVIDIA Container Toolkit, build with
+    #   --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu118
+    # and uncomment:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+    environment:
+      RTSP_CAMERA_URL: ${RTSP_CAMERA_URL:?set RTSP_CAMERA_URL in .env}
+      BACKEND_URL: http://api:8080
+      BACKEND_API_KEY: ${DETECTION_API_KEY}
+      CAMERA_ID: ${CAMERA_ID:-2}
+      FIRE_SMOKE_WEIGHTS: /weights/fire_smoke.pt
+    volumes:
+      # weights are not in the image (see the AI repo's .dockerignore)
+      - ../PetroVision-AI-engine/petrovision-ppe-engine/app/models/weights:/app/app/models/weights:ro
+      - ../PetroVision-AI-engine/petrovision-fire-smoke-detection/fire-smoke-model-results/weights/best.pt:/weights/fire_smoke.pt:ro
+      - ai-models:/models          # CLIP / YOLO download cache, kept between restarts
+    ports:
+      - "8000:8000"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  sqldata:
+  evidence:
+  ai-models:
