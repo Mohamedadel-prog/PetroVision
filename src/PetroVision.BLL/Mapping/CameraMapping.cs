@@ -14,6 +14,9 @@ public static class CameraMapping
         Health = c.Health,
         IsMuted = c.IsMuted,
         LastSeenAt = c.LastSeenAt,
+        LiveStreamUrl = c.LiveStreamUrl,
+        HasLiveStream = !string.IsNullOrEmpty(c.LiveStreamUrl),
+        LastFps = c.LastFps,
         Models = c.ModelConfigs
             .OrderBy(m => m.Type)
             .Select(m => new CameraModelDto

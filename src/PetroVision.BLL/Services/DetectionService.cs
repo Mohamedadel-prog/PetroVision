@@ -131,6 +131,7 @@ public class DetectionService : IDetectionService
 
         var previousHealth = camera.Health;
         camera.Health = dto.IsOnline ? CameraHealth.Online : CameraHealth.Offline;
+        camera.LastFps = dto.IsOnline ? dto.Fps : null;
         if (dto.IsOnline) camera.LastSeenAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();

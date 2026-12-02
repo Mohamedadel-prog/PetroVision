@@ -27,6 +27,9 @@ public class CameraDto
     public CameraHealth Health { get; set; }
     public bool IsMuted { get; set; }
     public DateTime? LastSeenAt { get; set; }
+    public string? LiveStreamUrl { get; set; }
+    public bool HasLiveStream { get; set; }     // the frontend shows GET /api/Cameras/{id}/live when true
+    public double? LastFps { get; set; }
     public List<CameraModelDto> Models { get; set; } = new();
 }
 
@@ -41,6 +44,10 @@ public class CreateCameraDto
     [StringLength(500)]
     public string StreamUrl { get; set; } = string.Empty;
 
+    // Optional: the AI engine's live stream URL for this camera (http/https).
+    [StringLength(500)]
+    public string? LiveStreamUrl { get; set; }
+
     public List<CameraModelDto> Models { get; set; } = new();
 }
 
@@ -54,6 +61,10 @@ public class UpdateCameraDto
 
     [StringLength(500)]
     public string StreamUrl { get; set; } = string.Empty;
+
+    // Optional: the AI engine's live stream URL (http/https). Empty = no live view.
+    [StringLength(500)]
+    public string? LiveStreamUrl { get; set; }
 }
 
 public class MuteCameraDto

@@ -56,6 +56,7 @@ builder.Services.Configure<EvidenceOptions>(builder.Configuration.GetSection(Evi
 builder.Services.AddSingleton<LocalEvidenceStorage>();
 builder.Services.AddSingleton<IEvidenceStorage>(sp => sp.GetRequiredService<LocalEvidenceStorage>());
 builder.Services.AddHostedService<EvidenceCleanupService>();
+builder.Services.AddLiveStreamRelay();
 
 // ---------- Real-time (SignalR) ----------
 // The hub protocol has its own JSON options: without the converter, enums would arrive as numbers
