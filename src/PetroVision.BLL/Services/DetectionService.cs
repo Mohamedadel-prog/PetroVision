@@ -141,6 +141,34 @@ public class DetectionService : IDetectionService
             await NotifyCameraStatusAsync(camera);
     }
 
+    // Lets the AI engine skip models that are disabled for its camera (saves GPU/CPU) and use the
+    // thresholds the manager set in the dashboard. The backend still applies them on every detection.
+    public async Task<AiCameraConfigDto> GetCameraConfigAsync(int cameraId)
+    {
+        var camera = await _db.Cameras.AsNoTracking()
+            .Include(c => c.ModelConfigs)
+            .FirstOrDefaultAsync(c => c.Id == cameraId && !c.IsDeleted)
+            ?? throw new NotFoundException("Camera not found.");
+
+        return new AiCameraConfigDto
+        {
+            CameraId = camera.Id,
+            Name = camera.Name,
+            StreamUrl = camera.StreamUrl,
+            IsMuted = camera.IsMuted,
+            Models = camera.ModelConfigs
+                .OrderBy(m => m.Type)
+                .Select(m => new AiModelConfigDto
+                {
+                    Type = m.Type,
+                    IsEnabled = m.IsEnabled,
+                    ConfidenceThreshold = m.ConfidenceThreshold,
+                    CooldownMinutes = m.CooldownMinutes
+                })
+                .ToList()
+        };
+    }
+
     private Task NotifyCameraStatusAsync(Camera camera)
         => _events.TryNotifyAsync(_logger, "CameraStatusChanged",
             n => n.CameraStatusChangedAsync(camera.DepartmentId, camera.Id, camera.Health, camera.LastSeenAt));

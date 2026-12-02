@@ -73,6 +73,11 @@ public class DetectionsController : ControllerBase
         return Ok(result);
     }
 
+    // Polled by the AI engine (about every 30 s): enabled models and thresholds for its camera.
+    [HttpGet("config/{cameraId:int}")]
+    public async Task<ActionResult<AiCameraConfigDto>> GetConfig(int cameraId)
+        => Ok(await _detections.GetCameraConfigAsync(cameraId));
+
     [HttpPost("heartbeat")]
     public async Task<IActionResult> Heartbeat(HeartbeatDto dto)
     {
