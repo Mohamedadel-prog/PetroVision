@@ -164,4 +164,55 @@ POST {{host}}/api/Detections
 X-Api-Key: change-me-at-least-16-chars
 Content-Type: application/json
 
-{ "cameraId": 2, "type": "PPE", "confidence": 0.82, "reason": "Missing safety helmet" }
+{ "cameraId": 2, "type": "PPE", "confidence": 0.82, "reason": "Missing safety helmet", "trackId": 14 }
+
+### AI service: detection with a snapshot (what the AI engine sends)
+POST {{host}}/api/Detections
+X-Api-Key: change-me-at-least-16-chars
+Content-Type: multipart/form-data; boundary=pv
+
+--pv
+Content-Disposition: form-data; name="cameraId"
+
+5
+--pv
+Content-Disposition: form-data; name="type"
+
+Smoke
+--pv
+Content-Disposition: form-data; name="confidence"
+
+0.81
+--pv
+Content-Disposition: form-data; name="snapshot"; filename="snapshot.jpg"
+Content-Type: image/jpeg
+
+< ./sample-snapshot.jpg
+--pv--
+
+### AI service: camera config (enabled models + thresholds)
+GET {{host}}/api/Detections/config/2
+X-Api-Key: change-me-at-least-16-chars
+
+### AI service: heartbeat with fps
+POST {{host}}/api/Detections/heartbeat
+X-Api-Key: change-me-at-least-16-chars
+Content-Type: application/json
+
+{ "cameraId": 2, "isOnline": true, "fps": 9.5 }
+
+### Connect a camera to its AI engine's live stream (Manager)
+PUT {{host}}/api/Cameras/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Cam 2", "location": "Zone A", "streamUrl": "rtsp://demo/cam2", "liveStreamUrl": "http://ai-engine:8000/api/v1/stream/video" }
+
+### Enable smoke on a camera (Manager / EditModelSettings)
+PUT {{host}}/api/Cameras/2/models
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+[ { "type": "PPE", "isEnabled": true, "confidenceThreshold": 0.7, "cooldownMinutes": 2, "evidenceRetentionDays": 30 },
+  { "type": "Fall", "isEnabled": true, "confidenceThreshold": 0.7, "cooldownMinutes": 2, "evidenceRetentionDays": 30 },
+  { "type": "Smoke", "isEnabled": true, "confidenceThreshold": 0.6, "cooldownMinutes": 2, "evidenceRetentionDays": 30 } ]
