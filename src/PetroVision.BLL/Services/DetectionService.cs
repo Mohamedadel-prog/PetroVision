@@ -73,20 +73,23 @@ public class DetectionService : IDetectionService
         if (dto.Confidence < config.ConfidenceThreshold)
             return (await IgnoreAsync(DetectionOutcome.IgnoredLowConfidence), null, null);
 
-        // 3) PPE -> Alert
-        if (dto.Type == DetectionType.PPE)
+        // 3) PPE / Smoke -> Alert (smoke is an early fire warning: always High, a person decides whether to escalate)
+        if (dto.Type is DetectionType.PPE or DetectionType.Smoke)
         {
-            if (await IsAlertCoolingDownAsync(camera.Id, config.CooldownMinutes, now))
+            if (await IsAlertCoolingDownAsync(camera.Id, dto.Type, config.CooldownMinutes, now))
                 return (await IgnoreAsync(DetectionOutcome.IgnoredDuplicate), null, null);
 
             var alert = new Alert
             {
                 CameraId = camera.Id,
                 Camera = camera,
-                Type = DetectionType.PPE,
-                Level = dto.Confidence >= MediumLevelConfidence ? AlertLevel.Medium : AlertLevel.Low,
+                Type = dto.Type,
+                Level = dto.Type == DetectionType.Smoke ? AlertLevel.High
+                    : dto.Confidence >= MediumLevelConfidence ? AlertLevel.Medium : AlertLevel.Low,
                 Status = AlertStatus.New,
-                Reason = string.IsNullOrWhiteSpace(dto.Reason) ? "Missing PPE" : dto.Reason.Trim(),
+                Reason = string.IsNullOrWhiteSpace(dto.Reason)
+                    ? (dto.Type == DetectionType.Smoke ? "Smoke detected" : "Missing PPE")
+                    : dto.Reason.Trim(),
                 Confidence = dto.Confidence,
                 EvidenceUrl = dto.EvidenceUrl,
                 CreatedAt = now
@@ -146,13 +149,13 @@ public class DetectionService : IDetectionService
         return new DetectionResultDto { Outcome = outcome };
     }
 
-    private Task<bool> IsAlertCoolingDownAsync(int cameraId, int cooldownMinutes, DateTime now)
+    private Task<bool> IsAlertCoolingDownAsync(int cameraId, DetectionType type, int cooldownMinutes, DateTime now)
     {
         if (cooldownMinutes <= 0) return Task.FromResult(false);
 
         var cutoff = now.AddMinutes(-cooldownMinutes);
         return _db.Alerts.AnyAsync(a => a.CameraId == cameraId
-                                        && a.Type == DetectionType.PPE
+                                        && a.Type == type
                                         && a.CreatedAt >= cutoff);
     }
 
