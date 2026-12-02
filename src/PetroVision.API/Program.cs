@@ -25,6 +25,12 @@ builder.Services.AddControllers()
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
+    // POST /api/Detections has two actions on the same route (JSON, and multipart with a snapshot image).
+    // Swagger needs one operation per route + verb, so it documents the JSON one; multipart still works.
+    c.ResolveConflictingActions(apis =>
+        apis.FirstOrDefault(a => a.SupportedRequestFormats.Any(f => f.MediaType == "application/json"))
+        ?? apis.First());
+
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",
